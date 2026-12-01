@@ -24,7 +24,7 @@ python3 "$RUNNER" search "Что такое синяя кнопка? Сравн�
 python3 "$RUNNER" maintain
 ```
 
-В режиме LightRAG обновление создаёт снимок документов и строит индекс по актуальным текстам. Изменившаяся коллекция может потребовать повторного извлечения связей для многих документов. Время и расход диска зависят от объёма коллекции и оборудования. Общего замера для разных Mac нет. Локальная модель извлекает связи, а формулировку ответа и отобранные цитаты обрабатывает тот чат, в котором задан вопрос.
+В режиме LightRAG обновление создаёт снимок документов и строит индекс по актуальным текстам. Изменившаяся коллекция может потребовать повторного извлечения связей для многих документов. Время и расход диска зависят от объёма коллекции и оборудования. Общего замера для разных компьютеров нет. Локальная модель извлекает связи, а формулировку ответа и отобранные цитаты обрабатывает тот чат, в котором задан вопрос.
 
 ## Дополнительный поиск по словам
 
@@ -109,7 +109,7 @@ External `limits` overrides may set these positive values:
 | output_bytes | 33554432 | maximum serialized parser response |
 
 Limits produce explicit outcomes, never clipped successful text. Every adapter
-runs in a macOS `sandbox-exec` process with network operations denied. A synthetic
+runs with OS-enforced network denial using `sandbox-exec` on macOS or a seccomp filter on Ubuntu under WSL 2. A synthetic
 IP connection must receive an OS permission-denied error before refresh starts;
 unsupported systems fail closed. Python socket/DNS traps are additional checks.
 Worker input uses stdin; output uses a private temporary file capped by RLIMIT_FSIZE.
@@ -171,7 +171,7 @@ Set `vault_root` in the external configuration to a new or empty directory. Expo
 refuses to adopt an existing nonempty vault without its matching runtime manifest.
 
 ```sh
-sandbox-exec -p '(version 1)(allow default)(deny network*)' .venv/bin/python src/knowledge_nav.py --config "$CONFIG" export-vault
+.venv/bin/python src/knowledge_nav.py --config "$CONFIG" export-vault
 .venv/bin/python src/knowledge_nav.py --config "$CONFIG" audit-vault
 ```
 
@@ -230,7 +230,7 @@ The focused synthetic lifecycle is `python -m pytest tests/test_navigation.py -q
 After explicit download of `intfloat/multilingual-e5-small`, record its pinned
 revision and local cache path in the external runtime's `model.json`. Runtime
 dependencies are pinned in `pyproject.toml` and `uv.lock`. Build and query use
-only local files under macOS OS-enforced network denial; no model download is
+only local files under OS-enforced network denial; no model download is
 attempted during inference. Do not place model files, corpus, deployment
 configuration or evaluation reports in this repository.
 
@@ -273,8 +273,7 @@ python src/knowledge_nav.py --config "$CONFIG" light-search "Как у Саби�
 ```
 
 Setup needs uv and network access to obtain the dependencies and tokenizer.
-Indexing and queries use local embeddings under the project's macOS network
-denial profile. Build after importing a revised curated graph. A failed
+Indexing and queries use local embeddings under OS-enforced network denial. Build after importing a revised curated graph. A failed
 build leaves the last activated index available for its matching source version.
 The companion imports curated evidence through the SDK custom KG API. Its
 coverage is the excerpts selected for that graph. Use ordinary search for

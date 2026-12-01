@@ -28,7 +28,7 @@ def main():
             args.command = 'light-search'
         if args.command in ('light-search', 'light-build'):
             from pathlib import Path
-            from worker import SANDBOX, PROFILE, network_denied_here
+            from worker import offline_command
             root = config.runtime_root / 'lightrag'
             python = root / 'venv' / 'bin' / 'python'
             if not python.is_file():
@@ -38,13 +38,11 @@ def main():
             cmd = [str(python), str(script), '--config', str(config.config_path), action]
             if action == 'search':
                 cmd.extend([args.value or '', '--limit', str(args.limit)])
-            if not network_denied_here():
-                cmd = [SANDBOX, '-p', PROFILE, *cmd]
-            return subprocess.run(cmd, cwd=root).returncode
+            return subprocess.run(offline_command(cmd), cwd=root).returncode
         if args.command in ('build-search', 'search', 'text-search', 'get'):
-            from worker import network_denied_here, SANDBOX, PROFILE
+            from worker import network_denied_here, offline_command
             if not network_denied_here():
-                return subprocess.run([SANDBOX, '-p', PROFILE, sys.executable, __file__, *sys.argv[1:]]).returncode
+                return subprocess.run(offline_command([sys.executable, __file__, *sys.argv[1:]])).returncode
             from retrieval import build_index, SearchEngine, get_fragment
             if args.command == 'build-search':
                 result = build_index(config)

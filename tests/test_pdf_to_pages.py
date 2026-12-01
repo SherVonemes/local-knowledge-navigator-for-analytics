@@ -11,7 +11,7 @@ import pytest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/pdf_to_pages.py"
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="macOS offline sandbox")
+pytestmark = pytest.mark.skipif(sys.platform not in {"darwin", "linux"}, reason="requires OS network denial")
 
 
 def synthetic_book(path):

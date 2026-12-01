@@ -258,8 +258,8 @@ and `continuation_chunk_id` expose these bounds. The complete JSON is at most
 evidence for subsequent retrieval, not an unrestricted document capability.
 
 Build/search/get require an observed OS network denial. The CLI enters the
-macOS sandbox automatically; inherited denial is checked directly and no user
-flag bypasses it. Offline HF settings and `local_files_only=True` additionally
+offline process automatically (macOS sandbox or Linux seccomp on WSL 2). The
+process checks the network restriction before processing. Offline HF settings and `local_files_only=True` additionally
 disable downloads. Inference imports are lazy. Source text is never executed.
 
 Artifacts are private SQLite FTS5 and float32 arrays. A single writer prepares

@@ -15,7 +15,7 @@ import pymupdf
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / "src"))
 from corpus import overlaps
-from worker import PROFILE, SANDBOX, network_denied_here
+from worker import network_denied_here, offline_command
 
 
 def selected_pages(spec, count):
@@ -131,13 +131,12 @@ def main():
     parser.add_argument("--pages", help="One-based PDF pages, e.g. 2,7-10. Default: all.")
     parser.add_argument("--ocr", metavar="LANG[+LANG]", help="Use installed Tesseract languages for sparse scans.")
     args = parser.parse_args()
-    if sys.platform != "darwin" or not Path(SANDBOX).is_file():
-        parser.exit(1, "This offline exporter requires macOS with sandbox-exec.\n")
     if not network_denied_here():
         if os.environ.get("PDF_EXPORT_SANDBOX_ATTEMPTED"):
             parser.exit(1, "Could not verify offline execution.\n")
         os.environ["PDF_EXPORT_SANDBOX_ATTEMPTED"] = "1"
-        os.execv(SANDBOX, [SANDBOX, "-p", PROFILE, sys.executable, __file__, *sys.argv[1:]])
+        argv = offline_command([sys.executable, __file__, *sys.argv[1:]])
+        os.execv(argv[0], argv)
     os.umask(0o077)
     try:
         count = export(args.pdf.expanduser(), args.output.expanduser(), args.pages, args.ocr)

@@ -94,8 +94,11 @@ def main():
     args = parser.parse_args()
     if not (args.skills_dir or args.client):
         parser.error("Choose --skills-dir for a project or --client for a default installation.")
-    if sys.platform != "darwin" or not Path("/usr/bin/sandbox-exec").is_file() or not shutil.which("uv"):
-        parser.exit(1, "This setup requires macOS with sandbox-exec and uv.\n")
+    if not shutil.which("uv"):
+        parser.exit(1, "Install uv before running setup.\n")
+    from worker import probe_network_denial
+    if not probe_network_denial():
+        parser.exit(1, "Offline execution requires sandbox-exec on macOS or python3-seccomp in Ubuntu (WSL 2).\n")
     os.umask(0o077)
     try:
         source = safe_target(args.source.expanduser())

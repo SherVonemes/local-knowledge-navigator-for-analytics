@@ -1,4 +1,4 @@
-"""Trusted parser subprocess with macOS OS-enforced network denial.
+"""Trusted parser subprocess with OS-enforced network denial.
 
 Input bytes travel through stdin only. No document path is passed to the worker.
 Temporary stdout is private and bounded by RLIMIT_FSIZE; stderr is discarded.
@@ -24,15 +24,30 @@ SANDBOX = '/usr/bin/sandbox-exec'
 PROFILE = '(version 1) (allow default) (deny network*)'
 
 
+def offline_command(argv):
+    if sys.platform == 'darwin' and Path(SANDBOX).is_file():
+        return argv if network_denied_here() else [SANDBOX, '-p', PROFILE, *argv]
+    if sys.platform == 'linux' and Path('/usr/bin/python3').is_file():
+        return ['/usr/bin/python3', '-I', str(Path(__file__).with_name('linux_offline.py').resolve()), *argv]
+    raise RuntimeError('network_denial_unavailable')
+
+
 def command(*args):
-    if sys.platform != 'darwin' or not Path(SANDBOX).is_file():
-        raise RuntimeError('network_denial_unavailable')
-    base = [sys.executable, str(Path(__file__).resolve()), *args]
-    return base if network_denied_here() else [SANDBOX, '-p', PROFILE, *base]
+    return offline_command([sys.executable, str(Path(__file__).resolve()), *args])
 
 
 def network_denied_here():
-    """Check this process, so an inherited sandbox need not be nested."""
+    """Verify local network denial, including before model initialization."""
+    if sys.platform == 'linux':
+        # The Linux launcher denies socket creation, regardless of destination.
+        for family in (socket.AF_INET, socket.AF_INET6, socket.AF_UNIX):
+            try:
+                with socket.socket(family, socket.SOCK_STREAM):
+                    return False
+            except OSError as exc:
+                if exc.errno not in {errno.EPERM, errno.EACCES}:
+                    return False
+        return True
     try:
         with socket.socket() as connection:
             connection.settimeout(1)
@@ -50,6 +65,19 @@ def probe_network_denial():
         return result.returncode == 0 and result.stdout == b'denied'
     except (OSError, RuntimeError, subprocess.TimeoutExpired):
         return False
+
+
+def resident_bytes(pid):
+    if sys.platform == 'linux':
+        try:
+            pages = int(Path(f'/proc/{pid}/statm').read_text().split()[1])
+        except (FileNotFoundError, ProcessLookupError):
+            return 0  # The worker may exit between poll() and the read.
+        return pages * os.sysconf('SC_PAGE_SIZE')
+    # libproc reads RSS without spawning a privileged ps process on macOS.
+    info = (ctypes.c_uint64 * 32)()
+    measured = ctypes.CDLL('/usr/lib/libproc.dylib').proc_pid_rusage(pid, 0, ctypes.byref(info))
+    return info[8] if measured == 0 else 0
 
 
 def run_extract(data, fmt, limits):
@@ -70,11 +98,7 @@ def run_extract(data, fmt, limits):
             if time.monotonic() - started > limits['parse_seconds']:
                 limited = 'parse_seconds'
                 break
-            # ps is setuid on macOS and cannot exec inside a sandbox. libproc
-            # supplies the same resident size without launching a privileged tool.
-            info = (ctypes.c_uint64 * 32)()
-            measured = ctypes.CDLL('/usr/lib/libproc.dylib').proc_pid_rusage(process.pid, 0, ctypes.byref(info))
-            if measured == 0 and info[8] > limits['worker_memory_bytes']:
+            if resident_bytes(process.pid) > limits['worker_memory_bytes']:
                 limited = 'memory_limit'
                 break
             if os.fstat(output.fileno()).st_size > output_limit:
@@ -99,14 +123,9 @@ def run_extract(data, fmt, limits):
 
 def main():
     if sys.argv[1:] == ['--probe']:
-        try:
-            with socket.socket() as connection:
-                connection.settimeout(1)
-                connection.connect(('127.0.0.1', 9))
-        except OSError as exc:
-            if exc.errno in {errno.EPERM, errno.EACCES}:
-                sys.stdout.write('denied')
-                return 0
+        if network_denied_here():
+            sys.stdout.write('denied')
+            return 0
         return 1
     request = json.load(sys.stdin)
     limits = request['limits']
