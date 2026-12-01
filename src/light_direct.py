@@ -183,32 +183,50 @@ async def _build_artifact(config, path, engine_factory, model_identity):
     return {'identity': ident, 'artifact': path.name, 'counts': counts}
 
 
-def _quote(db, snapshot, chunk, words, seen):
+def _ranked_quotes(db, snapshot, chunk, words):
     rows = db.execute('SELECT s.id,s.revision,s.title,s.url,a.section,a.lo,a.hi '
                       'FROM anchors a JOIN sources s ON a.source=s.id WHERE a.chunk=? '
                       'ORDER BY (s.id=?) DESC, a.rowid', (chunk['chunk_id'], chunk.get('file_path', '')))
-    best, high = None, None
+    candidates = []
     for sid, revision, title, url, sec, lo, hi in rows:
         section = snapshot.get_section(sec, snapshot.generation_id, revision)
         if not section or section['source_id'] != sid or hi > len(section['text']):
             raise RefreshError('light_evidence_revision')
-        if (sec, lo, hi) in seen:
-            continue
         text = section['text'][lo:hi]
         tokens = [(m.group().casefold(), m.start()) for m in re.finditer(r'\w+', text)]
         hits = [at for word, at in tokens if word in words]
         # Prefer passages that actually explain something over a label or heading.
-        rank = (min(2, len({w for w, _ in tokens if w in words})), min(len(text), 140))
-        if high is not None and rank <= high:
-            continue
+        rank = (len({w for w, _ in tokens if w in words}), min(len(text), 140))
         offset = max(0, hits[0] - 160) if hits and len(text) > 1000 else 0
         excerpt = text[offset:offset + 1000]
-        high = rank
-        best = ((sec, lo, hi), dict(source_id=sid, source_revision=revision, title=title,
-                section_id=sec, locator=section['locator'], text=excerpt,
-                section_char_start=lo + offset, section_char_end=lo + offset + len(excerpt),
-                original_urls=[url]))
-    return best
+        item = dict(source_id=sid, source_revision=revision, title=title,
+                    section_id=sec, locator=section['locator'], text=excerpt,
+                    section_char_start=lo + offset, section_char_end=lo + offset + len(excerpt),
+                    original_urls=[url])
+        candidates.append((rank, (sec, lo, hi), chunk['chunk_id'], item))
+    return sorted(candidates, key=lambda entry: entry[0], reverse=True)
+
+
+def _select_quotes(groups):
+    # Keep one witness per retrieved chunk first. Remaining slots can then cover
+    # a definition and its worked calculation even if both share a single chunk.
+    seen = set()
+    remaining = []
+    for group in groups:
+        first = True
+        for rank, key, chunk_id, item in group:
+            if key in seen:
+                continue
+            if first:
+                seen.add(key)
+                first = False
+                yield chunk_id, item
+            elif rank[0]:
+                remaining.append((rank, key, chunk_id, item))
+    for _, key, chunk_id, item in sorted(remaining, key=lambda entry: entry[0], reverse=True):
+        if key not in seen:
+            seen.add(key)
+            yield chunk_id, item
 
 
 async def search_direct(config, root, question, limit, engine_factory, model_identity):
@@ -221,7 +239,7 @@ async def search_direct(config, root, question, limit, engine_factory, model_ide
                             'invalid':'light_index_incomplete'}[status])
     manifest, path = _state(config, root, model_identity)
     ident = manifest['identity']
-    results, seen = [], set()
+    results = []
     words = [w for w in dict.fromkeys(re.findall(r'\w+', question.casefold()))
              if w not in STOPWORDS and len(w) > 1][:24]
     if manifest['counts']['chunks']:
@@ -240,11 +258,9 @@ async def search_direct(config, root, question, limit, engine_factory, model_ide
         with open_snapshot(config) as snapshot, closing(sqlite3.connect(sidecar, uri=True)) as db:
             if _identity(config, snapshot, model_identity) != ident:
                 raise RefreshError('generation_changed')
-            for chunk in data.get('chunks', []):
-                selected = _quote(db, snapshot, chunk, set(words), seen)
-                if not selected:
-                    continue
-                key, item = selected
+            terms = set(words)
+            groups = (_ranked_quotes(db, snapshot, chunk, terms) for chunk in data.get('chunks', []))
+            for chunk_id, item in _select_quotes(groups):
                 sid = item['source_id']
                 if config.vault_root:
                     if sid not in note_by_source:
@@ -252,13 +268,12 @@ async def search_direct(config, root, question, limit, engine_factory, model_ide
                     item['note'] = note_by_source[sid]
                 hints = []
                 for rel in data.get('relationships', []):
-                    if chunk['chunk_id'] in rel.get('source_id', '').split('<SEP>'):
+                    if chunk_id in rel.get('source_id', '').split('<SEP>'):
                         hints.append(f"{rel.get('src_id', '')} — {rel.get('tgt_id', '')}"[:180])
                 item['relation_hints'] = list(dict.fromkeys(hints))[:2]
                 if len(json.dumps(results + [item], ensure_ascii=False)) > 16500:
                     continue
                 results.append(item)
-                seen.add(key)
                 if len(results) >= limit:
                     break
     with open_snapshot(config) as snapshot:

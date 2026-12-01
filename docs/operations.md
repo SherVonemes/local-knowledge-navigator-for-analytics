@@ -4,7 +4,7 @@
 
 ## Проверить установку LightRAG
 
-Выберите `RUNNER` в каталоге скилла своего клиента. Для Codex это `$HOME/.agents/skills/personal-rag/scripts/runner.py`, для Claude Code — `$HOME/.claude/skills/personal-rag/scripts/runner.py`. Переменная `CONFIG` в примерах означает путь из поля `config` файла `deployment.json` рядом с установленным `SKILL.md`. Команды с путями `src/` и `scripts/` выполняйте из папки проекта.
+Выберите `RUNNER` в каталоге скилла своего клиента. Для Codex это `$HOME/.agents/skills/personal-rag/scripts/runner.py`, для Claude Code — `$HOME/.claude/skills/personal-rag/scripts/runner.py`. Переменная `CONFIG` в примерах означает путь из поля `config` файла `deployment.json` рядом с установленным `SKILL.md`. При установке по книжному практикуму корень скиллов находится внутри отдельного проекта чата. Для быстрого примера в Codex задайте `RUNNER="$HOME/BooksWorkshop/chat/.agents/skills/personal-rag/scripts/runner.py"`. В Claude Code замените `.agents` на `.claude`. Команды с путями `src/` и `scripts/` выполняйте из папки репозитория.
 
 ```sh
 python3 "$RUNNER" status
@@ -13,7 +13,7 @@ python3 "$RUNNER" status
 Для нового режима ожидаются `search_backend: lightrag` и `retrieval: ready`. Статус описывает последнюю обработанную версию. Изменения в папке обнаруживаются при обновлении.
 
 ```sh
-python3 "$RUNNER" search "Как рассчитывается показатель из моего документа?" --limit 3
+python3 "$RUNNER" search "Что такое синяя кнопка? Сравни версии Кохави и Сабирова." --limit 3
 ```
 
 Подставьте вопрос по своим материалам и откройте ссылку из первого подходящего результата. Проверьте указанное место и убедитесь, что цитата отвечает на вопрос. Если скилл ещё не виден в открытом клиенте, начните новую локальную сессию. Команда из терминала позволяет отдельно проверить установку самого поиска.
@@ -35,7 +35,7 @@ python3 "$RUNNER" maintain
 ```
 
 ```sh
-python3 "$RUNNER" text-search "точное название показателя" --limit 5
+python3 "$RUNNER" text-search "rolling retention" --limit 5
 ```
 
 После изменения снимка при необходимости повторите `build-search`. Поле `note` ведёт к карточке при наличии актуального экспорта Obsidian.
@@ -236,7 +236,7 @@ configuration or evaluation reports in this repository.
 
 ```sh
 .venv/bin/python src/knowledge_nav.py --config "$CONFIG" build-search
-.venv/bin/python src/knowledge_nav.py --config "$CONFIG" search "$QUESTION" --limit 5
+.venv/bin/python src/knowledge_nav.py --config "$CONFIG" search "Как рассчитать D7 retention у Сабирова?" --limit 5
 .venv/bin/python src/knowledge_nav.py --config "$CONFIG" get "$CHUNK_ID" --generation "$GENERATION" --revision "$REVISION" --offset "$OFFSET"
 ```
 
@@ -269,7 +269,7 @@ Run these commands from the project with its Python environment active:
 ```sh
 python src/light_setup.py --config "$CONFIG"
 python src/knowledge_nav.py --config "$CONFIG" light-build
-python src/knowledge_nav.py --config "$CONFIG" light-search "your question"
+python src/knowledge_nav.py --config "$CONFIG" light-search "Как у Сабирова связаны когорта и rolling retention?"
 ```
 
 Setup needs uv and network access to obtain the dependencies and tokenizer.

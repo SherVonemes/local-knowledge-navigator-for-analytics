@@ -30,3 +30,17 @@ def test_new_workspace_and_an_existing_binding(tmp_path):
     retry = subprocess.run([*setup, str(other)], capture_output=True, text=True)
     assert retry.returncode == 1 and 'different setup' in retry.stderr
     assert load_config(config_path).source_root == source
+
+
+def test_mixed_search_can_cite_a_definition_and_calculation_from_one_chunk():
+    from light_direct import _select_quotes
+
+    definition = ((3, 140), ('a', 0, 60), 'one', 'definition')
+    calculation = ((2, 140), ('b', 0, 70), 'one', 'calculation')
+    unrelated = ((0, 140), ('c', 0, 70), 'one', 'unrelated appendix')
+    comparison = ((2, 140), ('d', 0, 70), 'two', 'comparison')
+    groups = [[definition, calculation, unrelated], [definition, comparison]]
+
+    assert list(_select_quotes(groups)) == [
+        ('one', 'definition'), ('two', 'comparison'), ('one', 'calculation')
+    ]
