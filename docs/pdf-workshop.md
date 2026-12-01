@@ -34,10 +34,10 @@ BOOKS="$HOME/BooksWorkshop/pdf"
 
 ```sh
 .venv/bin/python scripts/start.py --source "$BOOKS/input" --workspace "$BOOKS/index" \
-  --client codex --skills-dir "$BOOKS/chat/.agents/skills"
+  --skills-dir "$BOOKS/chat/.agents/skills"
 ```
 
-Откройте `$HOME/BooksWorkshop/pdf/chat` новым проектом в Codex. Для Claude Code используйте `--client claude --skills-dir "$BOOKS/chat/.claude/skills"` и откройте ту же папку. Ассистент видит извлечённую заметку со ссылкой на оригинальную страницу.
+Откройте `$HOME/BooksWorkshop/pdf/chat` как рабочую папку в Codex, OpenCode, DeepSeek Harness или Gemini CLI. Для Claude Code укажите `--skills-dir "$BOOKS/chat/.claude/skills"` и откройте ту же папку. В результате поиска по извлечённой странице будет заметка со ссылкой на оригинал. [Подключение и проверка клиента](agent-clients.md)
 
 1. **«Что такое синяя кнопка? Укажи источник для каждой версии».** Попросите показать место, где Кохави описывает изменение цветовой схемы Google, и место, где Сабиров оговаривает степень уверенности в истории про письма. Проверьте, кому принадлежат выводы о вовлечении и CTR.
 2. **«Посчитай D7 на данных Сабирова. Как изменится правило для rolling D7?»** В проверенном издании 59 из 1 020 игроков вернулись на седьмой день, что даёт около 5,8%. Для rolling D7 нужны уникальные игроки, вернувшиеся на седьмой день или позднее. По одному числу за седьмой день этот второй процент восстановить нельзя.

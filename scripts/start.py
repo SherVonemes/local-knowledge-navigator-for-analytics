@@ -87,9 +87,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--workspace", type=Path, required=True)
-    parser.add_argument("--client", choices=("codex", "claude", "both"), required=True)
-    parser.add_argument("--skills-dir", type=Path, help="Override the skills directory for one client.")
+    parser.add_argument("--client", choices=("codex", "claude", "both"),
+                        help="Use the default skill directory for Codex, Claude Code, or both.")
+    parser.add_argument("--skills-dir", type=Path,
+                        help="Install into this directory. Can be used on its own for any local agent.")
     args = parser.parse_args()
+    if not (args.skills_dir or args.client):
+        parser.error("Choose --skills-dir for a project or --client for a default installation.")
     if sys.platform != "darwin" or not Path("/usr/bin/sandbox-exec").is_file() or not shutil.which("uv"):
         parser.exit(1, "This setup requires macOS with sandbox-exec and uv.\n")
     os.umask(0o077)
