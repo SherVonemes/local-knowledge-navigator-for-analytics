@@ -42,6 +42,7 @@ class Config:
     vault_root: Path | None = None
     forbidden_strings: tuple[str, ...] = ()
     config_path: Path | None = None
+    search_backend: str = "hybrid"
 
     @property
     def fingerprint(self):
@@ -83,7 +84,10 @@ def load_config(path) -> Config:
         forbidden = raw.get("forbidden_strings", [])
         if not isinstance(forbidden, list) or any(not isinstance(s, str) or not s for s in forbidden):
             raise ConfigError("invalid_forbidden_strings")
-        return Config(source, runtime, raw["root_id"], limits, vault, tuple(forbidden), path.resolve())
+        backend = raw.get("search_backend", "hybrid")
+        if backend not in ("hybrid", "lightrag"):
+            raise ConfigError("invalid_search_backend")
+        return Config(source, runtime, raw["root_id"], limits, vault, tuple(forbidden), path.resolve(), backend)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         if isinstance(exc, ConfigError):
             raise

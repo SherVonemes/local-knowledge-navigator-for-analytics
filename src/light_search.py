@@ -34,7 +34,7 @@ def current(config):
         return ident, view['graph']['concepts']
 
 
-def engine(config, path):
+def engine(config, path, *, extract=False):
     from lightrag import LightRAG
     from lightrag.utils import EmbeddingFunc
     model = Embedder(config)
@@ -52,12 +52,23 @@ def engine(config, path):
     async def no_completion(*args, **kwargs):
         raise RefreshError('local_keywords_required')
 
+    completion = no_completion
+    options = {}
+    if config.search_backend == 'lightrag':
+        from light_local_model import local_completion, model_identity
+        if extract:
+            completion = local_completion(config)
+        options = dict(llm_model_name=model_identity(config), llm_model_max_async=1,
+                       max_parallel_insert=1, default_llm_timeout=900,
+                       entity_extract_max_gleaning=0, chunk_token_size=512,
+                       chunk_overlap_token_size=48, summary_context_size=3000,
+                       summary_max_tokens=512)
     return LightRAG(working_dir=str(path), workspace='local',
-                    llm_model_func=no_completion, embedding_func=EmbeddingFunc(
+                    llm_model_func=completion, embedding_func=EmbeddingFunc(
                         embedding_dim=384, func=embed, supports_asymmetric=True,
                         model_name='multilingual-e5-small', max_token_size=512),
                     embedding_func_max_async=1, embedding_batch_num=model.batch_size,
-                    enable_llm_cache=False, enable_llm_cache_for_entity_extract=False)
+                    enable_llm_cache=False, enable_llm_cache_for_entity_extract=False, **options)
 
 
 async def build(config, root):
@@ -238,6 +249,16 @@ async def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RefreshError('light_busy') from None
+        if config.search_backend == 'lightrag':
+            from functools import partial
+            from light_direct import build_direct, search_direct
+            from light_local_model import model_identity
+            direct = root / 'direct'
+            direct.mkdir(exist_ok=True, mode=0o700)
+            identity = model_identity(config)
+            if args.action == 'build':
+                return await build_direct(config, direct, partial(engine, extract=True), identity)
+            return await search_direct(config, direct, args.question, args.limit, engine, identity)
         if args.action == 'build':
             return await build(config, root)
         return await search(config, root, args.question, args.limit)

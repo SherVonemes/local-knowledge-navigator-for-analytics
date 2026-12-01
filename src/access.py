@@ -101,7 +101,8 @@ def aggregate_status(deploy):
     from retrieval import current_identity, read_manifest
     config = load_config(deploy['config'])
     base = status(config)
-    result = {'ok': True, 'active_valid': base['active_valid'], 'generation_id': base['generation_id'],
+    result = {'ok': True, 'search_backend': config.search_backend,
+              'active_valid': base['active_valid'], 'generation_id': base['generation_id'],
               'corpus': base['freshness'], 'counts': base['counts'],
               'navigation': 'not_ready', 'retrieval': 'not_ready', 'graph': {'status': 'not_ready', 'counts': {}},
               'source_changes': 'not_scanned', 'card_edits': 'checked_per_selected_result'}
@@ -126,6 +127,19 @@ def aggregate_status(deploy):
             result['retrieval'] = 'not_ready'
     except (OSError, ValueError, KeyError, RuntimeError):
         pass
+    result['text_search'] = result['retrieval']
+    if config.search_backend == 'lightrag':
+        from light_direct import status_direct
+        from light_local_model import model_identity
+        root = config.runtime_root / 'lightrag' / 'direct'
+        result['curated_graph'] = result['graph']
+        try:
+            result['retrieval'] = status_direct(config, root, model_identity(config))
+            counts = json.loads((root / 'active.json').read_text())['counts'] if result['retrieval'] == 'ready' else {}
+        except (OSError, ValueError, RuntimeError):
+            result['retrieval'] = 'not_ready'
+            counts = {}
+        result['graph'] = {'status': result['retrieval'], 'counts': counts}
     return result
 
 
@@ -148,9 +162,17 @@ def invoke(deploy, command, options=()):
 
 
 def maintain(deploy):
+    sys.path.insert(0, str(Path(deploy['project_root']) / 'src'))
+    from corpus import load_config
+    config = load_config(deploy['config'])
+    direct = config.search_backend == 'lightrag'
+    commands = ['refresh']
+    if config.vault_root or not direct:
+        commands.append('export-vault')
+    commands.append('light-build' if direct else 'build-search')
     steps = []
     generation = None
-    for command in ('refresh', 'export-vault', 'build-search'):
+    for command in commands:
         result = invoke(deploy, command)
         current = result.get('generation_id', result.get('generation'))
         if current:
@@ -159,7 +181,8 @@ def maintain(deploy):
             generation = current
         steps.append({'operation': command, 'ok': True, 'conflicts': result.get('conflicts', 0)})
     final = aggregate_status(deploy)
-    if final.get('corpus') != 'current' or final.get('navigation') != 'ready' or final.get('retrieval') != 'ready':
+    if (final.get('corpus') != 'current' or final.get('retrieval') != 'ready'
+            or ('export-vault' in commands and final.get('navigation') != 'ready')):
         raise ValueError('maintenance_not_current')
     if generation is not None and generation != final.get('generation_id'):
         raise ValueError('generation_changed')
@@ -175,12 +198,10 @@ def main():
     setup.add_argument('--skill-dir', required=True)
     commands.add_parser('status')
     commands.add_parser('maintain')
-    search = commands.add_parser('search')
-    search.add_argument('query')
-    search.add_argument('--limit', type=int, default=5)
-    light = commands.add_parser('light-search')
-    light.add_argument('query')
-    light.add_argument('--limit', type=int, default=5)
+    for name in ('search', 'light-search', 'text-search'):
+        search = commands.add_parser(name)
+        search.add_argument('query')
+        search.add_argument('--limit', type=int, default=5)
     commands.add_parser('light-build')
     related = commands.add_parser('related')
     related.add_argument('source_id')
@@ -196,13 +217,17 @@ def main():
             result = install(args.config, args.skill_dir)
         else:
             deploy = deployment()
+            # The macOS system Python can launch the runner, while project code
+            # and its dependencies require the interpreter selected at setup.
+            if os.path.abspath(sys.executable) != os.path.abspath(deploy['python']):
+                os.execv(deploy['python'], [deploy['python'], str(Path(__file__).absolute()), *sys.argv[1:]])
             if args.command == 'status':
                 result = aggregate_status(deploy)
             elif args.command == 'maintain':
                 result = maintain(deploy)
             elif args.command == 'light-build':
                 result = invoke(deploy, 'light-build')
-            elif args.command in ('search', 'light-search'):
+            elif args.command in ('search', 'light-search', 'text-search'):
                 result = invoke(deploy, args.command, [args.query, '--limit', str(args.limit)])
             elif args.command == 'related':
                 result = invoke(deploy, 'related', [args.source_id, '--limit', str(args.limit)])

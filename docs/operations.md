@@ -1,55 +1,50 @@
-# Operations and configuration
+# Настройка и эксплуатация
 
-A local document inventory with immutable SQLite snapshots, multilingual hybrid
-retrieval and a linked Russian Obsidian navigator. Administrative commands print
-aggregate counts; explicit search/get commands return bounded source excerpts and
-citations. Model inference runs locally with network denied.
+Путь от папки с документами до первого вопроса описан в [README](../README.md). Ниже — проверка установленного поиска и команды для дополнительных режимов.
 
-## Personal chat skill
+## Проверить установку LightRAG
 
-Install the generic skill into a private directory outside the project and corpus:
+Выберите `RUNNER` в каталоге скилла своего клиента. Для Codex это `$HOME/.agents/skills/personal-rag/scripts/runner.py`, для Claude Code — `$HOME/.claude/skills/personal-rag/scripts/runner.py`. Переменная `CONFIG` в примерах означает путь из поля `config` файла `deployment.json` рядом с установленным `SKILL.md`. Команды с путями `src/` и `scripts/` выполняйте из папки проекта.
 
 ```sh
-.venv/bin/python src/access.py install --config "$CONFIG" --skill-dir "$SKILL_DIR"
-python3 "$SKILL_DIR/scripts/runner.py" status
-python3 "$SKILL_DIR/scripts/runner.py" search "your question" --limit 5
-python3 "$SKILL_DIR/scripts/runner.py" related "$SOURCE_ID" --limit 5
-python3 "$SKILL_DIR/scripts/runner.py" get "$CHUNK_ID" --generation "$GENERATION" --revision "$REVISION" --offset "$OFFSET"
+python3 "$RUNNER" status
 ```
 
-Use the host's personal skills directory for discovery. The installer saves the
-deployment paths only in the private installed copy, backs up replaced managed
-files, and preserves other files. Installation and a working command are separate
-from observing skill discovery in a new chat. The skill supports normal automatic
-selection; no MCP server, daemon or separate interface is required.
-
-Search/get/related/status are read-only. Status checks snapshot/derivative identities,
-not unprocessed changes in original files; selected search results check their
-card integrity. Cold CLI search includes model startup; warm measurements exclude
-that startup and do not include generation of a chat answer. Weak/partial results
-must be interpreted with their actual evidence, not ranking scores alone.
-
-To explicitly update all three local derivatives:
+Для нового режима ожидаются `search_backend: lightrag` и `retrieval: ready`. Статус описывает последнюю обработанную версию. Изменения в папке обнаруживаются при обновлении.
 
 ```sh
-python3 "$SKILL_DIR/scripts/runner.py" maintain
+python3 "$RUNNER" search "Как рассчитывается показатель из моего документа?" --limit 3
 ```
 
-This runs refresh → export-vault → build-search, stops on errors, verifies matching
-current generations and reports note conflicts. It never downloads a model.
-Maintenance is not an automatic side effect of asking a question.
-It does not curate semantic relationships: after source changes the graph may
-be stale while readable fallback cards and ordinary search remain usable.
+Подставьте вопрос по своим материалам и откройте ссылку из первого подходящего результата. Проверьте указанное место и убедитесь, что цитата отвечает на вопрос. Если скилл ещё не виден в открытом клиенте, начните новую локальную сессию. Команда из терминала позволяет отдельно проверить установку самого поиска.
 
-`related` accepts a canonical source ID from a search hit and returns current
-concepts, relation evidence and neighboring reading. Limit is 1–10 (default 5);
-the entire JSON is capped at 20000 characters. Shared-topic suggestions are
-labelled separately from source statements and curator interpretations. Quotes
-are bounded and retain original locators and links; graph prose is not a new
-primary source. Missing/stale/invalid graphs produce explicit status and empty
-semantic context. Edited notes have conflict status without ready links.
+После добавления, изменения или удаления файлов обновите базу.
 
-## Run
+```sh
+python3 "$RUNNER" maintain
+```
+
+В режиме LightRAG обновление создаёт снимок документов и строит индекс по актуальным текстам. Изменившаяся коллекция может потребовать повторного извлечения связей для многих документов. Время и расход диска зависят от объёма коллекции и оборудования. Общего замера для разных Mac нет. Локальная модель извлекает связи, а формулировку ответа и отобранные цитаты обрабатывает тот чат, в котором задан вопрос.
+
+## Дополнительный поиск по словам
+
+Для точного сокращения, редкого названия или дополнительного чтения доступен поиск SQLite FTS5 и E5. Сначала соберите его индекс для текущего снимка.
+
+```sh
+.venv/bin/python src/knowledge_nav.py --config "$CONFIG" build-search
+```
+
+```sh
+python3 "$RUNNER" text-search "точное название показателя" --limit 5
+```
+
+После изменения снимка при необходимости повторите `build-search`. Поле `note` ведёт к карточке при наличии актуального экспорта Obsidian.
+
+## Совместимость с существующими базами
+
+Установки с `search_backend: hybrid` используют `search` для поиска по словам и смыслу. В них `maintain` обновляет снимок, каталог Obsidian и текстовый индекс. Подготовленный вручную граф имеет отдельный цикл проверки и импорта. По нему доступны `related` и дополнительный `light-search` после сборки индекса. Новой установке через `scripts/start.py` достаточно папки с исходными документами.
+
+## Параметры снимка документов
 
 Use Python 3.12 or newer. Tests run with `python -m pytest tests -q` in the project's
 isolated environment. Deployment configuration is an external JSON file. Set
@@ -264,7 +259,7 @@ measures a loaded `SearchEngine` process. These are different measurements. A
 private deployment evaluation should record both, plus actual relevance and
 coverage limitations; no generic retrieval quality claim is implied here.
 
-### Optional LightRAG companion
+### LightRAG для установок с импортированным графом
 
 The assistant can search the official LightRAG SDK's mixed graph and text index
 using the current curated graph and its verified source excerpts. A directory

@@ -10,7 +10,7 @@ from corpus import ConfigError, RefreshError, load_config, refresh, status
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
-    parser.add_argument("command", choices=("refresh", "status", "privacy-audit", "export-vault", "audit-vault", "build-search", "light-search", "light-build", "search", "get", "related", "validate-graph", "import-graph", "audit-graph"))
+    parser.add_argument("command", choices=("refresh", "status", "privacy-audit", "export-vault", "audit-vault", "build-search", "light-search", "light-build", "search", "text-search", "get", "related", "validate-graph", "import-graph", "audit-graph"))
     parser.add_argument('value', nargs='?')
     parser.add_argument('--limit', type=int, default=5)
     parser.add_argument('--generation')
@@ -24,6 +24,8 @@ def main():
         print(json.dumps({"ok": False, "reason": "invalid_config"}))
         return 2
     try:
+        if args.command == 'search' and config.search_backend == 'lightrag':
+            args.command = 'light-search'
         if args.command in ('light-search', 'light-build'):
             from pathlib import Path
             from worker import SANDBOX, PROFILE, network_denied_here
@@ -39,14 +41,14 @@ def main():
             if not network_denied_here():
                 cmd = [SANDBOX, '-p', PROFILE, *cmd]
             return subprocess.run(cmd, cwd=root).returncode
-        if args.command in ('build-search', 'search', 'get'):
+        if args.command in ('build-search', 'search', 'text-search', 'get'):
             from worker import network_denied_here, SANDBOX, PROFILE
             if not network_denied_here():
                 return subprocess.run([SANDBOX, '-p', PROFILE, sys.executable, __file__, *sys.argv[1:]]).returncode
             from retrieval import build_index, SearchEngine, get_fragment
             if args.command == 'build-search':
                 result = build_index(config)
-            elif args.command == 'search':
+            elif args.command in ('search', 'text-search'):
                 result = SearchEngine(config).search(args.value, args.limit)
             else:
                 result = get_fragment(config, args.value, args.generation, args.revision, args.offset)
